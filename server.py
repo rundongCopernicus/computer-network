@@ -2,6 +2,8 @@
 import socket
 import threading
 
+from features import nickname, time_feature, list_feature, private_feature
+from features import rename_feature, filter_feature, logger_feature
 from protocol import HOST, PORT, strip_line
 from server_state import clients, clients_lock, send_line, broadcast
 from features import nickname, time_feature, list_feature, private_feature

@@ -12,3 +12,6 @@ HELP_TEXT = """可用命令：
   /quit            退出聊天室"""
 
 
+def get_help_text():
+    """返回客户端本地显示的帮助文本。"""
+    return HELP_TEXT
