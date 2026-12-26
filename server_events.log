@@ -1,0 +1,6 @@
+2026-... [INFO] [SERVER_START] 0.0.0.0:5000
+2026-... [INFO] [JOIN] 1 from ('127.0.0.1', xxxxx)
+2026-... [INFO] [JOIN] 2 from ('127.0.0.1', xxxxx)
+2026-... [INFO] [JOIN] 3 from ('127.0.0.1', xxxxx)
+2026-... [INFO] [JOIN_REJECTED] '1' from (...): 该昵称已被使用，请换一个昵称。
+2026-... [INFO] [LEAVE] 3 from ('127.0.0.1', xxxxx)

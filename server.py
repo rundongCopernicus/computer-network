@@ -12,6 +12,8 @@ from features import (
     length_feature,
     whoami_feature,
     record_feature,
+    filter_feature,
+    logger_feature,
 )
 
 
@@ -34,12 +36,17 @@ def handle_client(conn, address):
             clients, clients_lock, conn, username
         )
         if not ok:
+            logger_feature.log_event(
+                "JOIN_REJECTED",
+                f"{username!r} from {address}: {error_msg}",
+            )
             send_line(conn, error_msg)
             return
 
         registered = True
         print(f"{username} 已连接：{address}")
         broadcast(f"[系统] {username} 加入了聊天室")
+        logger_feature.log_event("JOIN", f"{username} from {address}")
 
         # 之后一行一条消息
         for line in reader:
@@ -83,17 +90,18 @@ def handle_client(conn, address):
                 elif target_conn is conn:
                     send_line(conn, "不能给自己发私聊。")
                 else:
+                    filtered_private = filter_feature.filter_text(private_text)
                     send_line(
                         target_conn,
-                        private_feature.format_to_target(username, private_text),
+                        private_feature.format_to_target(username, filtered_private),
                     )
                     send_line(
                         conn,
-                        private_feature.format_to_sender(target_name, private_text),
+                        private_feature.format_to_sender(target_name, filtered_private),
                     )
                     record_feature.append_record(
                         "PRIVATE",
-                        f"[{username} -> {target_name}] {private_text}",
+                        f"[{username} -> {target_name}] {filtered_private}",
                     )
                 continue
 
@@ -103,13 +111,17 @@ def handle_client(conn, address):
                 send_line(conn, error_msg)
                 continue
 
-            # 普通消息：加时间后广播，不回显发送者本人，同时写入聊天记录
-            formatted = time_feature.format_chat_message(username, message)
+            # 普通消息：敏感词过滤 -> 加时间 -> 广播（不回显本人）-> 记录
+            filtered = filter_feature.filter_text(message)
+            formatted = time_feature.format_chat_message(username, filtered)
             broadcast(formatted, exclude_conn=conn)
             record_feature.append_record("CHAT", formatted)
 
-    except (OSError, UnicodeDecodeError):
-        pass
+    except (OSError, UnicodeDecodeError) as e:
+        logger_feature.log_error(
+            "CLIENT_ERROR",
+            f"user={username}, address={address}, error={e}",
+        )
     finally:
         if reader is not None:
             try:
@@ -132,6 +144,7 @@ def handle_client(conn, address):
         if removed:
             print(f"{username} 已离开")
             broadcast(f"[系统] {username} 离开了聊天室")
+            logger_feature.log_event("LEAVE", f"{username} from {address}")
 
 
 def main():
@@ -140,6 +153,7 @@ def main():
         server.bind((HOST, PORT))
         server.listen()
         print(f"聊天室服务端启动：监听 {HOST}:{PORT}")
+        logger_feature.log_event("SERVER_START", f"{HOST}:{PORT}")
 
         while True:
             conn, address = server.accept()

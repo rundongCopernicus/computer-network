@@ -1,20 +1,26 @@
-"""服务器聊天日志模块。"""
-import threading
-import time
+"""服务器事件日志模块：使用 logging 记录登录、退出和异常。"""
+import logging
+from pathlib import Path
 
-LOG_FILE = "chat_history.log"
-_log_lock = threading.Lock()
+LOG_FILE = Path(__file__).resolve().parent.parent / "server_events.log"
+
+_logger = logging.getLogger("chatroom_server")
+_logger.setLevel(logging.INFO)
+
+if not _logger.handlers:
+    _handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
+    _handler.setFormatter(
+        logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+    )
+    _logger.addHandler(_handler)
+    _logger.propagate = False
 
 
 def log_event(category, content):
-    """追加一条日志，格式：[时间] [类型] 内容。"""
-    now = time.strftime("%Y-%m-%d %H:%M:%S")
-    line = f"[{now}] [{category}] {content}\n"
+    """记录普通服务器事件，例如 JOIN、LEAVE、START、REJECT。"""
+    _logger.info("[%s] %s", category, content)
 
-    with _log_lock:
-        try:
-            with open(LOG_FILE, "a", encoding="utf-8") as f:
-                f.write(line)
-        except OSError:
-            pass
-        
+
+def log_error(category, content):
+    """记录错误或异常。"""
+    _logger.error("[%s] %s", category, content)
