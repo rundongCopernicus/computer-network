@@ -23,13 +23,18 @@ def send_line(conn, text):
             pass
 
 
-def broadcast(text):
-    """向当前所有在线客户端广播一行文本。"""
+def broadcast(text, exclude_conn=None):
+    """
+    向当前所有在线客户端广播一行文本。
+    exclude_conn 不为 None 时，跳过该连接（用于群聊不回显发送者本人）。
+    """
     data = encode_line(text)
 
     with send_lock:
         with clients_lock:
-            receivers = list(clients.keys())
+            receivers = [
+                conn for conn in clients.keys() if conn is not exclude_conn
+            ]
 
         for receiver in receivers:
             try:

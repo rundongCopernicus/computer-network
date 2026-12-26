@@ -56,6 +56,7 @@ def handle_client(conn, address):
                     names = list(clients.values())
                 send_line(conn, list_feature.format_online_list(names))
                 continue
+
             # /whoami：只回复请求者当前昵称
             if message == "/whoami":
                 send_line(conn, whoami_feature.format_whoami(username))
@@ -97,8 +98,11 @@ def handle_client(conn, address):
                 send_line(conn, error_msg)
                 continue
 
-            # 普通消息：加时间后广播
-            broadcast(time_feature.format_chat_message(username, message))
+            # 普通消息：加时间后广播，但不回显发送者本人
+            broadcast(
+                time_feature.format_chat_message(username, message),
+                exclude_conn=conn,
+            )
 
     except (OSError, UnicodeDecodeError):
         pass
