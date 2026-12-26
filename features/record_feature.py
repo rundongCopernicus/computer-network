@@ -12,8 +12,9 @@ def append_record(category, content):
     """追加一条聊天记录到文件，服务重启后仍保留。"""
     now = time.strftime("%Y-%m-%d %H:%M:%S")
     line = f"[{now}] [{category}] {content}\n"
+ 
 
-    with _record_lock:
+    with _record_lock:                                  
         RECORD_FILE.parent.mkdir(parents=True, exist_ok=True)
         with RECORD_FILE.open("a", encoding="utf-8") as f:
             f.write(line)

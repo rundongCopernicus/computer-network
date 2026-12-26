@@ -1,26 +1,13 @@
-"""服务器事件日志模块：使用 logging 记录登录、退出和异常。"""
-import logging
-from pathlib import Path
+"""敏感词过滤模块：把敏感词替换为星号。"""
 
-LOG_FILE = Path(__file__).resolve().parent.parent / "server_events.log"
-
-_logger = logging.getLogger("chatroom_server")
-_logger.setLevel(logging.INFO)
-
-if not _logger.handlers:
-    _handler = logging.FileHandler(LOG_FILE, encoding="utf-8")
-    _handler.setFormatter(
-        logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
-    )
-    _logger.addHandler(_handler)
-    _logger.propagate = False
+BANNED_WORDS = ("广告", "代写", "违禁词")
 
 
-def log_event(category, content):
-    """记录普通服务器事件，例如 JOIN、LEAVE、START、REJECT。"""
-    _logger.info("[%s] %s", category, content)
+def filter_text(text):
+    """将文本中的敏感词替换为等长星号。"""
+    result = text
+    for word in BANNED_WORDS:
+        if word:
+            result = result.replace(word, "*" * len(word))
+    return result
 
-
-def log_error(category, content):
-    """记录错误或异常。"""
-    _logger.error("[%s] %s", category, content)
