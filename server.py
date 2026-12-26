@@ -10,6 +10,7 @@ from features import (
     list_feature,
     private_feature,
     length_feature,
+    whoami_feature,
 )
 
 
@@ -54,6 +55,10 @@ def handle_client(conn, address):
                 with clients_lock:
                     names = list(clients.values())
                 send_line(conn, list_feature.format_online_list(names))
+                continue
+            # /whoami：只回复请求者当前昵称
+            if message == "/whoami":
+                send_line(conn, whoami_feature.format_whoami(username))
                 continue
 
             # /pm（兼容 /msg）：私聊

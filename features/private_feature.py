@@ -11,7 +11,7 @@ def is_private_command(message):
     )
 
 
-def parse_private_command(message):
+def parse_private_command(message):                              
     """解析 /pm 昵称 内容（兼容 /msg 昵称 内容）。"""
     parts = message.split(" ", 2)
     if len(parts) < 3:
