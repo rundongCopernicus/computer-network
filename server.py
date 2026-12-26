@@ -2,9 +2,15 @@
 import socket
 import threading
 
-from protocol import HOST, PORT, strip_line, MAX_MESSAGE_LENGTH
+from protocol import HOST, PORT, strip_line
 from server_state import clients, clients_lock, send_line, broadcast
-from features import nickname, time_feature, list_feature, private_feature
+from features import (
+    nickname,
+    time_feature,
+    list_feature,
+    private_feature,
+    length_feature,
+)
 
 
 def handle_client(conn, address):
@@ -57,8 +63,9 @@ def handle_client(conn, address):
                     send_line(conn, "格式：/msg 昵称 内容")
                     continue
 
-                if len(private_text) > MAX_MESSAGE_LENGTH:
-                    send_line(conn, f"私聊内容过长，最多 {MAX_MESSAGE_LENGTH} 个字符。")
+                ok, error_msg = length_feature.check_private_length(private_text)
+                if not ok:
+                    send_line(conn, error_msg)
                     continue
 
                 with clients_lock:
@@ -80,8 +87,9 @@ def handle_client(conn, address):
                 continue
 
             # 普通消息长度检查
-            if len(message) > MAX_MESSAGE_LENGTH:
-                send_line(conn, f"消息过长，最多 {MAX_MESSAGE_LENGTH} 个字符。")
+            ok, error_msg = length_feature.check_message_length(message)
+            if not ok:
+                send_line(conn, error_msg)
                 continue
 
             # 普通消息：加时间后广播
