@@ -1,10 +1,5 @@
 __pycache__/
-*.py[cod]
-.env
-.env.*
-!.env.example
-node_modules/
-data/
-backups/
-logs/
-tmp/
+*.pyc
+.vscode/
+server_events.log
+chat_records.txt
