@@ -11,6 +11,7 @@ from features import (
     private_feature,
     length_feature,
     whoami_feature,
+    record_feature,
 )
 
 
@@ -90,6 +91,10 @@ def handle_client(conn, address):
                         conn,
                         private_feature.format_to_sender(target_name, private_text),
                     )
+                    record_feature.append_record(
+                        "PRIVATE",
+                        f"[{username} -> {target_name}] {private_text}",
+                    )
                 continue
 
             # 普通消息长度检查
@@ -98,11 +103,10 @@ def handle_client(conn, address):
                 send_line(conn, error_msg)
                 continue
 
-            # 普通消息：加时间后广播，但不回显发送者本人
-            broadcast(
-                time_feature.format_chat_message(username, message),
-                exclude_conn=conn,
-            )
+            # 普通消息：加时间后广播，不回显发送者本人，同时写入聊天记录
+            formatted = time_feature.format_chat_message(username, message)
+            broadcast(formatted, exclude_conn=conn)
+            record_feature.append_record("CHAT", formatted)
 
     except (OSError, UnicodeDecodeError):
         pass
