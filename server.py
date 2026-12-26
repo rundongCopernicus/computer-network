@@ -56,11 +56,11 @@ def handle_client(conn, address):
                 send_line(conn, list_feature.format_online_list(names))
                 continue
 
-            # /msg：私聊
+            # /pm（兼容 /msg）：私聊
             if private_feature.is_private_command(message):
                 target_name, private_text = private_feature.parse_private_command(message)
                 if target_name is None:
-                    send_line(conn, "格式：/msg 昵称 内容")
+                    send_line(conn, "格式：/pm 昵称 内容")
                     continue
 
                 ok, error_msg = length_feature.check_private_length(private_text)
