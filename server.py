@@ -1,0 +1,125 @@
+"""三人群聊服务端：模块化入口。"""
+import socket
+import threading
+
+from protocol import HOST, PORT, strip_line
+from server_state import clients, clients_lock, send_line, broadcast
+from features import nickname, time_feature, list_feature, private_feature
+
+
+def handle_client(conn, address):
+    username = None
+    registered = False
+    reader = None
+
+    try:
+        reader = conn.makefile("r", encoding="utf-8", newline="\n")
+
+        # 第一行：昵称
+        line = reader.readline()
+        if not line:
+            return
+
+        username = nickname.normalize_nickname(strip_line(line))
+
+        ok, error_msg = nickname.register_nickname(
+            clients, clients_lock, conn, username
+        )
+        if not ok:
+            send_line(conn, error_msg)
+            return
+
+        registered = True
+        print(f"{username} 已连接：{address}")
+        broadcast(f"[系统] {username} 加入了聊天室")
+
+        # 之后一行一条消息
+        for line in reader:
+            message = strip_line(line)
+
+            if message == "/quit":
+                break
+
+            if not message.strip():
+                continue
+
+            # /list：只回复请求者
+            if message == "/list":
+                with clients_lock:
+                    names = list(clients.values())
+                send_line(conn, list_feature.format_online_list(names))
+                continue
+
+            # /msg：私聊
+            if private_feature.is_private_command(message):
+                target_name, private_text = private_feature.parse_private_command(message)
+                if target_name is None:
+                    send_line(conn, "格式：/msg 昵称 内容")
+                    continue
+
+                with clients_lock:
+                    target_conn = private_feature.find_target_conn(clients, target_name)
+
+                if target_conn is None:
+                    send_line(conn, f"用户 {target_name} 不在线。")
+                elif target_conn is conn:
+                    send_line(conn, "不能给自己发私聊。")
+                else:
+                    send_line(
+                        target_conn,
+                        private_feature.format_to_target(username, private_text),
+                    )
+                    send_line(
+                        conn,
+                        private_feature.format_to_sender(target_name, private_text),
+                    )
+                continue
+
+            # 普通消息：加时间后广播
+            broadcast(time_feature.format_chat_message(username, message))
+
+    except (OSError, UnicodeDecodeError):
+        pass
+    finally:
+        if reader is not None:
+            try:
+                reader.close()
+            except OSError:
+                pass
+
+        removed = False
+        if registered and username is not None:
+            with clients_lock:
+                if clients.get(conn) == username:
+                    del clients[conn]
+                    removed = True
+
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+        if removed:
+            print(f"{username} 已离开")
+            broadcast(f"[系统] {username} 离开了聊天室")
+
+
+def main():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind((HOST, PORT))
+        server.listen()
+        print(f"聊天室服务端启动：监听 {HOST}:{PORT}")
+
+        while True:
+            conn, address = server.accept()
+            threading.Thread(
+                target=handle_client,
+                args=(conn, address),
+                daemon=True,
+            ).start()
+
+
+if __name__ == "__main__":
+    main()
+    
