@@ -17,6 +17,23 @@ from features import (
 )
 
 
+def rename_nickname(conn, current_name, raw_new_name):
+    """规范化并原子修改昵称，返回（是否成功，错误提示，当前昵称）。"""
+    new_name = nickname.normalize_nickname(raw_new_name)
+    if not new_name:
+        return False, "昵称不能为空。", current_name
+    if len(new_name) > nickname.MAX_NICKNAME_LENGTH:
+        return False, "昵称过长，最多 20 个字符。", current_name
+    if new_name == current_name:
+        return False, "昵称未变化。", current_name
+
+    with clients_lock:
+        if clients.get(conn) != current_name or new_name in clients.values():
+            return False, "该昵称已被使用，请换一个昵称。", current_name
+        clients[conn] = new_name
+    return True, "", new_name
+
+
 def handle_client(conn, address):
     username = None
     registered = False
@@ -68,6 +85,21 @@ def handle_client(conn, address):
             # /whoami：只回复请求者当前昵称
             if message == "/whoami":
                 send_line(conn, whoami_feature.format_whoami(username))
+                continue
+
+            # /nick：运行中修改昵称
+            if message == "/nick" or message.startswith("/nick "):
+                raw_new_name = message[len("/nick"):].strip()
+                if not raw_new_name:
+                    send_line(conn, "格式：/nick 新昵称")
+                    continue
+                old_name = username
+                ok, error_msg, username = rename_nickname(conn, username, raw_new_name)
+                if not ok:
+                    send_line(conn, error_msg)
+                    continue
+                broadcast(f"[系统] {old_name} 改名为 {username}")
+                logger_feature.log_event("RENAME", f"{old_name} -> {username} from {address}")
                 continue
 
             # /pm（兼容 /msg）：私聊

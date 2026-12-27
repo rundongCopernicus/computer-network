@@ -50,6 +50,7 @@ GROUP_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\] \[(.*?)\] (.*)$")
 PM_TO_RE = re.compile(r"^\[私聊->(.*?)\] (.*)$")
 PM_FROM_RE = re.compile(r"^\[私聊\] \[(.*?)\] (.*)$")
 JOIN_RE = re.compile(r"^\[系统\] (.*?) 加入了聊天室$")
+RENAME_RE = re.compile(r"^\[系统\] (.*?) 改名为 (.*)$")
 LEAVE_RE = re.compile(r"^\[系统\] (.*?) 离开了聊天室$")
 
 
@@ -1278,6 +1279,31 @@ class ChatGUI:
             else:
                 self.unread[key] = self.unread.get(key, 0) + 1
                 self._render_sidebar()
+            return
+
+        m = RENAME_RE.match(line)
+        if m:
+            old_name, new_name = m.groups()
+            if old_name == self.nickname:
+                self.nickname = new_name
+                self.me_badge_var.set(f"我：{new_name}")
+            self.online_users.discard(old_name)
+            self.online_users.add(new_name)
+
+            # 改名后继续使用原私聊记录、会话时间和未读数。
+            old_key, new_key = f"pm:{old_name}", f"pm:{new_name}"
+            if old_key in self.sessions:
+                self.sessions[new_key] = self.sessions.pop(old_key)
+                if old_key in self.session_times:
+                    self.session_times[new_key] = self.session_times.pop(old_key)
+                if self.current_session == old_key:
+                    self.current_session = new_key
+                if old_key in self.unread:
+                    self.unread[new_key] = self.unread.pop(old_key)
+            self._add_system_to_session(self.current_session, line)
+            self._render_sidebar()
+            self._update_header()
+            self._render_current_session()
             return
 
         m = JOIN_RE.match(line)
