@@ -46,6 +46,7 @@ AVATAR_COLORS = (
     "#FB923C",
 )
 
+# 【功能01】按服务器的 [HH:MM:SS] [昵称] 正文格式提取时间、发送者和消息内容。
 GROUP_RE = re.compile(r"^\[(\d{2}:\d{2}:\d{2})\] \[(.*?)\] (.*)$")
 PM_TO_RE = re.compile(r"^\[私聊->(.*?)\] (.*)$")
 PM_FROM_RE = re.compile(r"^\[私聊\] \[(.*?)\] (.*)$")
@@ -150,6 +151,8 @@ class BubbleCanvas(tk.Canvas):
         self.tag_lower("bubble")
 
 
+# 【功能17】tkinter 建界面，后台线程接收消息，队列把消息交给主线程更新控件。
+# 阅读顺序：_connect -> _receive_loop -> _poll_queue -> _handle_incoming_line；发送看 _send_message。
 class ChatGUI:
     def __init__(self, root):
         self.root = root
@@ -165,6 +168,7 @@ class ChatGUI:
         self.filter_mode = "all"  # all / unread / group / online
         self.search_var = tk.StringVar()
 
+        # 【功能17】线程安全队列：接收线程只投递数据，界面主线程负责取出并显示。
         self.msg_queue = queue.Queue()
 
         # key = "group" 或 "pm:昵称"
@@ -1059,6 +1063,7 @@ class ChatGUI:
             pass
 
     # ------------------------- 连接与断开 -------------------------
+    # 登录：检查输入，连接服务器并发送昵称，成功后启动后台接收线程。
     def _connect(self):
         host = self.host_entry.get().strip() or DEFAULT_CLIENT_HOST
         nickname = self.nick_entry.get().strip()
@@ -1073,6 +1078,7 @@ class ChatGUI:
             messagebox.showerror("错误", "昵称不能为空。")
             return
 
+        # 【功能06】GUI 注册前限制昵称最多 20 个字符；服务器还会检查长度和重名。
         if len(nickname) > 20:
             messagebox.showerror("错误", "昵称过长，最多 20 个字符。")
             return
@@ -1123,6 +1129,7 @@ class ChatGUI:
         except OSError:
             pass
 
+    # 【功能17】后台接收：网络读取会等待数据，因此放在后台；结果放入队列，不直接操作控件。
     def _receive_loop(self, sock):
         reader = None
         try:
@@ -1140,6 +1147,7 @@ class ChatGUI:
             self.msg_queue.put(("disconnected", "连接已断开"))
 
     # ------------------------- 主线程队列轮询 -------------------------
+    # 【功能17】主线程用 get_nowait() 取出已有消息；队列为空就结束本轮，不阻塞界面。
     def _poll_queue(self):
         try:
             while True:
@@ -1154,6 +1162,7 @@ class ChatGUI:
         except queue.Empty:
             pass
 
+        # 【功能17】窗口仍存在时用 root.after() 安排 100 毫秒后再次轮询，让界面继续响应。
         if self.root.winfo_exists():
             self.root.after(100, self._poll_queue)
 
@@ -1181,6 +1190,7 @@ class ChatGUI:
             self._show_login_overlay()
 
     # ------------------------- 解析服务器行 -------------------------
+    # 识别服务器发来的在线列表、身份回复、私聊、改名/上下线通知或群聊，再更新界面。
     def _handle_incoming_line(self, line):
         # 在线名单
         if line.startswith("[在线用户] "):
@@ -1200,6 +1210,7 @@ class ChatGUI:
             return
 
         # 私聊回显：自己发给别人
+        # 【功能08】将服务器返回的私聊确认显示为自己发出的消息，放到目标昵称对应的会话。
         m = PM_TO_RE.match(line)
         if m:
             target, text = m.group(1), m.group(2)
@@ -1223,6 +1234,7 @@ class ChatGUI:
             return
 
         # 收到私聊
+        # 【功能08】将收到的私聊放到发送者对应的会话；未打开的会话增加未读数。
         m = PM_FROM_RE.match(line)
         if m:
             sender, text = m.group(1), m.group(2)
@@ -1295,6 +1307,7 @@ class ChatGUI:
             return
 
         # 群聊别人消息
+        # 【功能01】解析服务器群聊时间戳；收到的是时分秒，气泡里截取前 5 位显示 HH:MM。
         m = GROUP_RE.match(line)
         if m:
             timestamp, sender, text = m.groups()
@@ -1347,11 +1360,13 @@ class ChatGUI:
         self.msg_entry.insert(0, command)
         self._send_message()
 
+    # 发送入口：连接检查 -> 空消息检查 -> 本地命令 -> 正文长度检查 -> 发送并更新会话。
     def _send_message(self, event=None):
         if not self.connected or self.sock is None:
             return
 
         text = self.msg_entry.get().strip()
+        # 【功能02】上方 strip() 已去掉首尾空白；为空则不发送。
         if not text:
             return
 
@@ -1364,6 +1379,7 @@ class ChatGUI:
             self._disconnect(send_quit=False)
             return
 
+        # 【功能03】只在本地会话显示帮助，然后返回，不向服务器发送 /help。
         if text == "/help":
             self._show_help()
             self.msg_entry.delete(0, tk.END)
@@ -1371,6 +1387,7 @@ class ChatGUI:
 
         try:
             if self.current_session == "group":
+                # 【功能04】群聊正文最多 200 个字符；命令交给服务器对应分支检查。
                 if not text.startswith("/") and len(text) > MAX_MESSAGE_LENGTH:
                     self._add_system_to_session(
                         "group", f"消息过长，最多 {MAX_MESSAGE_LENGTH} 个字符。"
@@ -1382,6 +1399,7 @@ class ChatGUI:
                 self.sock.sendall(encode_line(text))
 
                 if not text.startswith("/"):
+                    # 【功能09、15】服务器不回显本人群聊，因此本地过滤敏感词后显示自己的消息。
                     filtered = filter_text(text)
                     self._append_message(
                         "group",
@@ -1400,6 +1418,7 @@ class ChatGUI:
                 if text.startswith("/"):
                     self.sock.sendall(encode_line(text))
                 else:
+                    # 【功能04】私聊也只检查正文长度，上限同为 200 个字符。
                     if len(text) > MAX_MESSAGE_LENGTH:
                         self._add_system_to_session(
                             self.current_session,
@@ -1408,6 +1427,7 @@ class ChatGUI:
                         self._render_current_session()
                         self.msg_entry.delete(0, tk.END)
                         return
+                    # 【功能08】私聊窗口的输入拼成 /pm 目标昵称 正文；显示等待服务器确认。
                     self.sock.sendall(encode_line(f"/pm {target} {text}"))
         except OSError as e:
             self._add_system_to_session(self.current_session, f"发送失败：{e}")
@@ -1416,6 +1436,7 @@ class ChatGUI:
 
         self.msg_entry.delete(0, tk.END)
 
+    # 【功能03】get_help_text() 提供帮助正文；这里只写入当前 GUI 会话并刷新显示。
     def _show_help(self):
         self._add_system_to_session(self.current_session, get_help_text())
         self._render_current_session()
